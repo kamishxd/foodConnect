@@ -1,0 +1,599 @@
+import csv
+import json
+import time
+from datetime import datetime, date
+
+class FoodDistribution:
+    code = 0
+
+    def __init__(self, name: str, contact: int, location: str, donor_id: str = None):
+        self.donor_id = donor_id if donor_id else self.generate_id()
+        self.name = name
+        self.contact = contact
+        self.location = location
+        self.donations = []
+
+    def generate_id(self):
+        date_part = time.strftime("%Y%m%d")
+        FoodDistribution.code += 1
+        return f"ID{date_part}{FoodDistribution.code:03d}"
+
+    def add_donation(self, donation: dict):
+        self.donations.append(donation)
+
+    def to_dict(self):
+        return {
+            "donor_id": self.donor_id,
+            "name": self.name,
+            "contact": self.contact,
+            "location": self.location,
+        }
+
+donors = []
+donations = []
+requests = []
+distributions = []  # Shared transaction log for both NGO allocations and direct distributions
+
+def parse_date(text):
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+def is_expired(text):
+    d = parse_date(text)
+    return d is None or d < date.today()
+
+def available_qty(dn):
+    return dn["quantity"] - dn.get("distributed_qty", 0)
+
+def find_donor_by_id(donor_id):
+    for d in donors:
+        if d.donor_id.lower() == str(donor_id).strip().lower():
+            return d
+    return None
+
+def find_donation_by_id(donation_id):
+    for dn in donations:
+        if str(dn["donation_id"]).lower() == str(donation_id).strip().lower():
+            return dn
+    return None
+
+def find_request_by_id(request_id):
+    for r in requests:
+        if str(r["request_id"]).lower() == str(request_id).strip().lower():
+            return r
+    return None
+
+def show_donation(dn):
+    avail = available_qty(dn)
+    status = "EXPIRED" if is_expired(dn["expiry_date"]) else ("Empty" if avail == 0 else "Available")
+    print(
+        f"ID:{dn['donation_id']} | Donor:{dn['donor_id']} | {dn['food_name']} | "
+        f"Avail:{avail}/{dn['quantity']} | {dn['food_type']} | Exp:{dn['expiry_date']} | {status}"
+    )
+
+def register_donor():
+    name = input("Enter Name: ").strip()
+    try:
+        contact = int(input("Enter Contact Number: ").strip())
+    except ValueError:
+        print("Invalid contact number! Digits only.")
+        return
+    location = input("Enter Location: ").strip()
+
+    if not name or not location:
+        print("Name and location cannot be empty.")
+        return
+
+    donor = FoodDistribution(name, contact, location)
+    donors.append(donor)
+    print(f"Registered! Donor ID: {donor.donor_id}")
+
+def display_donors():
+    if not donors:
+        print("No donors registered yet.")
+        return
+    print("\n--- All Registered Donors ---")
+    for d in donors:
+        print(f"{d.donor_id} | {d.name} | {d.contact} | {d.location}")
+
+def search_donor():
+    search = input("Enter Donor ID or Name: ").strip().lower()
+    found = False
+    for d in donors:
+        if search == d.donor_id.lower() or search in d.name.lower():
+            print(f"{d.donor_id} | {d.name} | {d.contact} | {d.location}")
+            found = True
+    if not found:
+        print("No matching donor found.")
+
+def update_donor():
+    donor = find_donor_by_id(input("Enter Donor ID to update: "))
+    if not donor:
+        print("Donor not found.")
+        return
+
+    print("(Press Enter to keep the current value)")
+    new_name = input(f"Name [{donor.name}]: ").strip()
+    new_contact = input(f"Contact [{donor.contact}]: ").strip()
+    new_location = input(f"Location [{donor.location}]: ").strip()
+
+    if new_name:
+        donor.name = new_name
+    if new_contact:
+        try:
+            donor.contact = int(new_contact)
+        except ValueError:
+            print("Invalid number. Kept the old contact number.")
+    if new_location:
+        donor.location = new_location
+
+    print("Donor updated!")
+
+def delete_donor():
+    donor = find_donor_by_id(input("Enter Donor ID to delete: "))
+    if not donor:
+        print("Donor not found.")
+        return
+    donors.remove(donor)
+    print(f"Deleted donor {donor.donor_id}.")
+
+def display_history():
+    donor_id = input("Enter Donor ID (or press Enter for all): ").strip()
+    target_donors = [find_donor_by_id(donor_id)] if donor_id else donors
+
+    if not target_donors or target_donors[0] is None:
+        print("No donor found.")
+        return
+
+    for d in target_donors:
+        print(f"\n--- {d.name} ({d.donor_id}) ---")
+        if not d.donations:
+            print("  No donations yet.")
+        for dn in d.donations:
+            print(f"  [{dn['date_added']}] ", end="")
+            show_donation(dn)
+
+def add_donation():
+    donor = find_donor_by_id(input("Enter Donor ID: "))
+    if not donor:
+        print("Donor not found. Please register the donor first.")
+        return
+
+    food_name = input("Food Name: ").strip()
+    try:
+        quantity = int(input("Quantity (whole number): "))
+    except ValueError:
+        print("Invalid quantity.")
+        return
+    food_type = input("Food Type (e.g., Cooked, Packaged): ").strip()
+    expiry_date = input("Expiry Date (YYYY-MM-DD): ").strip()
+
+    if not food_name or not food_type or quantity <= 0 or parse_date(expiry_date) is None:
+        print("Invalid details. Donation not added.")
+        return
+
+    donation = {
+        "donation_id": f"FD{len(donations) + 1}",
+        "donor_id": donor.donor_id,
+        "food_name": food_name,
+        "quantity": quantity,
+        "distributed_qty": 0,
+        "food_type": food_type,
+        "expiry_date": expiry_date,
+        "date_added": time.strftime("%Y-%m-%d %H:%M"),
+    }
+    donations.append(donation)
+    donor.add_donation(donation)
+    print(f"Added donation ID {donation['donation_id']} for donor {donor.donor_id}.")
+
+def display_available():
+    items = [dn for dn in donations if available_qty(dn) > 0 and not is_expired(dn["expiry_date"])]
+    if not items:
+        print("No available donations.")
+    for dn in items:
+        show_donation(dn)
+
+def search_donations():
+    key = input("Search by (1) ID or (2) Food Type: ").strip()
+    if key == "1":
+        dn = find_donation_by_id(input("Enter Donation ID: "))
+        show_donation(dn) if dn else print("Donation not found.")
+    elif key == "2":
+        food_type = input("Enter Food Type: ").strip().lower()
+        matches = [dn for dn in donations if dn["food_type"].lower() == food_type]
+        if not matches:
+            print("No matching donations.")
+        for dn in matches:
+            show_donation(dn)
+    else:
+        print("Invalid choice.")
+
+def update_quantity():
+    dn = find_donation_by_id(input("Enter Donation ID: "))
+    if not dn:
+        print("Donation not found.")
+        return
+    already_dist = dn.get("distributed_qty", 0)
+    try:
+        new_qty = int(input(f"New total quantity (current {dn['quantity']}, already distributed {already_dist}): "))
+        if new_qty < already_dist:
+            print(f"Quantity cannot be less than already distributed amount ({already_dist}).")
+            return
+    except ValueError:
+        print("Invalid quantity.")
+        return
+
+    dn["quantity"] = new_qty
+    print("Quantity updated.")
+
+def nearing_expiry(days=2):
+    today = date.today()
+    found = False
+    for dn in donations:
+        exp = parse_date(dn["expiry_date"])
+        if exp and available_qty(dn) > 0 and 0 <= (exp - today).days <= days:
+            print(f"[{(exp - today).days}d left] ", end="")
+            show_donation(dn)
+            found = True
+    if not found:
+        print(f"No donations expiring within {days} days.")
+
+def verify_availability(food_type, required_qty):
+    food_type = food_type.strip().lower()
+    available_total = 0
+    for item in donations:
+        if item["food_type"].lower() != food_type:
+            continue
+        if is_expired(item["expiry_date"]):
+            continue
+        left = available_qty(item)
+        if left > 0:
+            available_total += left
+    return available_total >= required_qty, available_total
+
+def check_availability_menu():
+    food_type = input("Enter Food Type to check: ").strip()
+    try:
+        required_qty = int(input("Enter Required Quantity: "))
+        if required_qty <= 0:
+            raise ValueError
+    except ValueError:
+        print("Invalid quantity.")
+        return
+
+    ok, available = verify_availability(food_type, required_qty)
+    print(f"Enough {food_type} food? {ok} | Total Available: {available}")
+
+def register_ngo_request():
+    ngo_name = input("Enter NGO Name: ").strip()
+    food_type = input("Enter Required Food Type: ").strip()
+    try:
+        requested_qty = int(input("Enter Requested Quantity: "))
+        if requested_qty <= 0:
+            raise ValueError
+    except ValueError:
+        print("Invalid quantity.")
+        return
+
+    if not ngo_name or not food_type:
+        print("NGO name and food type cannot be empty.")
+        return
+
+    request_id = f"R{len(requests) + 1}"
+    req = {
+        "request_id": request_id,
+        "ngo_name": ngo_name,
+        "food_type": food_type.lower(),
+        "requested_qty": requested_qty,
+        "allocated_qty": 0,
+        "status": "Pending",
+    }
+    requests.append(req)
+
+    ok, available = verify_availability(food_type, requested_qty)
+    print(f"Registered NGO Request {request_id}! (Enough stock right now? {ok} | Available: {available})")
+
+def display_requests():
+    if not requests:
+        print("No NGO requests registered yet.")
+        return
+    print("\n--- All NGO Requests ---")
+    for r in requests:
+        print(
+            f"ID:{r['request_id']} | NGO:{r['ngo_name']} | Type:{r['food_type']} | "
+            f"Allocated:{r['allocated_qty']}/{r['requested_qty']} | Status:{r['status']}"
+        )
+
+def allocate_food():
+    request_id = input("Enter Request ID to allocate (e.g., R1): ").strip()
+    req = find_request_by_id(request_id)
+    if req is None:
+        print("Request not found.")
+        return
+
+    needed = req["requested_qty"] - req["allocated_qty"]
+    if needed <= 0:
+        print(f"Request {req['request_id']} is already fulfilled.")
+        return
+
+    # FEFO: allocate from donations expiring soonest first
+    sorted_donations = sorted(donations, key=lambda x: x["expiry_date"])
+    for item in sorted_donations:
+        if needed <= 0:
+            break
+        if item["food_type"].lower() != req["food_type"]:
+            continue
+        if is_expired(item["expiry_date"]):
+            continue
+        left = available_qty(item)
+        if left <= 0:
+            continue
+
+        take = left if left < needed else needed
+        item["distributed_qty"] = item.get("distributed_qty", 0) + take
+        req["allocated_qty"] += take
+        needed -= take
+
+        distributions.append({
+            "transaction_id": f"T{len(distributions) + 1}",
+            "request_id": req["request_id"],
+            "ngo_name": req["ngo_name"],
+            "donation_id": item["donation_id"],
+            "donor_id": item["donor_id"],
+            "quantity": take,
+            "date": time.strftime("%Y-%m-%d %H:%M"),
+        })
+
+    if req["allocated_qty"] == req["requested_qty"]:
+        req["status"] = "Fulfilled"
+    elif req["allocated_qty"] > 0:
+        req["status"] = "Partially Fulfilled"
+    else:
+        req["status"] = "Rejected"
+
+    print(
+        f"Request {req['request_id']} ({req['ngo_name']}) -> {req['status']} "
+        f"({req['allocated_qty']}/{req['requested_qty']} allocated)."
+    )
+
+def distribute_food_direct():
+    dn = find_donation_by_id(input("Enter Donation ID: "))
+    if not dn:
+        print("Donation not found.")
+        return
+    if is_expired(dn["expiry_date"]):
+        print(f"BLOCKED: '{dn['food_name']}' expired on {dn['expiry_date']}.")
+        return
+
+    avail = available_qty(dn)
+    if avail == 0:
+        print("No quantity left to distribute.")
+        return
+
+    ngo_name = input("Enter NGO Name: ").strip()
+    if not ngo_name:
+        print("NGO name cannot be empty.")
+        return
+
+    try:
+        amount = int(input(f"Quantity to distribute (available {avail}): "))
+        if amount <= 0 or amount > avail:
+            raise ValueError
+    except ValueError:
+        print("Invalid quantity.")
+        return
+
+    dn["distributed_qty"] = dn.get("distributed_qty", 0) + amount
+    transaction = {
+        "transaction_id": f"T{len(distributions) + 1}",
+        "request_id": "Direct",
+        "ngo_name": ngo_name,
+        "donation_id": dn["donation_id"],
+        "donor_id": dn["donor_id"],
+        "quantity": amount,
+        "date": time.strftime("%Y-%m-%d %H:%M"),
+    }
+    distributions.append(transaction)
+    print(f"Distributed {amount} to {ngo_name} (Transaction {transaction['transaction_id']}). Remaining: {available_qty(dn)}.")
+
+def total_food_distributed():
+    return sum(float(t.get("quantity", 0)) for t in distributions)
+
+def distribution_percentage():
+    total_donated = sum(float(item.get("quantity", 0)) for item in donations)
+    if total_donated == 0:
+        return 0
+    return round((total_food_distributed() / total_donated) * 100, 2)
+
+def top_3_donors():
+    totals = {}
+    for t in distributions:
+        donor_id = t.get("donor_id", "Unknown")
+        totals[donor_id] = totals.get(donor_id, 0) + float(t.get("quantity", 0))
+
+    ranked = sorted(totals.items(), key=lambda x: x[1], reverse=True)[:3]
+    result = []
+    for donor_id, qty in ranked:
+        donor = find_donor_by_id(donor_id)
+        name = donor.name if donor else "Unknown"
+        result.append((donor_id, name, qty))
+    return result
+
+def donation_report():
+    print("\n========== FOOD DONATION REPORT ==========")
+    total_quantity = sum(float(d.get("quantity", 0)) for d in donations)
+    print("Total number of donations:", len(donations))
+    print("Total food donated:", total_quantity)
+
+    for dn in donations:
+        print(
+            "Donation ID:", dn.get("donation_id"),
+            "| Food:", dn.get("food_name"),
+            "| Donated:", dn.get("quantity"),
+            "| Distributed:", dn.get("distributed_qty", 0),
+            "| Remaining:", available_qty(dn),
+            "| Type:", dn.get("food_type"),
+        )
+
+def distribution_report():
+    print("\n========== DISTRIBUTION REPORT ==========")
+    print("Total distribution transactions:", len(distributions))
+    print("Total food distributed:", total_food_distributed())
+
+    for tx in distributions:
+        print(
+            "Transaction ID:", tx.get("transaction_id"),
+            "| Req:", tx.get("request_id", "Direct"),
+            "| NGO:", tx.get("ngo_name"),
+            "| Donation ID:", tx.get("donation_id"),
+            "| Quantity:", tx.get("quantity"),
+        )
+
+def generate_report():
+    donation_report()
+    distribution_report()
+
+    total_donated = sum(float(d.get("quantity", 0)) for d in donations)
+    print("\n========== OVERALL FOOD-SAVING ANALYTICS ==========")
+    print("Registered donors:", len(donors))
+    print("Total NGO requests:", len(requests))
+    print("Total food donated:", total_donated)
+    print("Total food distributed:", total_food_distributed())
+    print("Successful distribution:", distribution_percentage(), "%")
+
+    top_donors = top_3_donors()
+    print("\nTop 3 Donors (by Distributed Food):")
+    if not top_donors:
+        print("  No distributions recorded yet.")
+    for rank, (donor_id, name, qty) in enumerate(top_donors, start=1):
+        print(f"  {rank}. {name} ({donor_id}) - {qty} units")
+
+def save_donors():
+    with open("donors.csv", "w", newline="", encoding="utf-8") as file:
+        fieldnames = ["donor_id", "name", "contact", "location"]
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows([d.to_dict() for d in donors])
+    print("Donor records saved successfully!")
+
+def save_donations():
+    with open("donations.json", "w", encoding="utf-8") as file:
+        json.dump(donations, file, indent=4)
+    print("Donation records saved successfully!")
+
+def save_distributions():
+    with open("distributions.json", "w", encoding="utf-8") as file:
+        json.dump(distributions, file, indent=4)
+    print("Distribution transactions saved successfully!")
+
+def save_requests():
+    with open("requests.json", "w", encoding="utf-8") as file:
+        json.dump(requests, file, indent=4)
+    print("NGO requests saved successfully!")
+
+def load_donors():
+    loaded = []
+    try:
+        with open("donors.csv", "r", encoding="utf-8") as file:
+            reader = csv.DictReader(file)
+            for row in reader:
+                donor_id = row["donor_id"]
+                contact = int(row["contact"]) if row["contact"].isdigit() else row["contact"]
+                donor = FoodDistribution(row["name"], contact, row["location"], donor_id=donor_id)
+                loaded.append(donor)
+                if donor_id[-3:].isdigit():
+                    FoodDistribution.code = max(FoodDistribution.code, int(donor_id[-3:]))
+    except FileNotFoundError:
+        pass
+    return loaded
+
+def load_json(filename):
+    try:
+        with open(filename, "r", encoding="utf-8") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+def save_all_records():
+    save_donors()
+    save_donations()
+    save_distributions()
+    save_requests()
+
+def load_all_records():
+    global donors, donations, distributions, requests
+    donors = load_donors()
+    donations = load_json("donations.json")
+    distributions = load_json("distributions.json")
+    requests = load_json("requests.json")
+
+    for dn in donations:
+        dn.setdefault("distributed_qty", 0)
+        donor = find_donor_by_id(dn.get("donor_id", ""))
+        if donor:
+            donor.add_donation(dn)
+
+    if donors or donations or distributions or requests:
+        print("Previous records loaded successfully!")
+
+def menu():
+    load_all_records()
+
+    actions = {
+        "1": register_donor,
+        "2": display_donors,
+        "3": search_donor,
+        "4": update_donor,
+        "5": delete_donor,
+        "6": display_history,
+        "7": add_donation,
+        "8": display_available,
+        "9": search_donations,
+        "10": update_quantity,
+        "11": nearing_expiry,
+        "12": register_ngo_request,
+        "13": check_availability_menu,
+        "14": display_requests,
+        "15": allocate_food,
+        "16": distribute_food_direct,
+        "17": generate_report,
+        "18": save_all_records,
+    }
+
+    while True:
+        print("\n=== FoodConnect: Food Donation & Distribution System ===")
+        print("~~~ Donor Management ~~~")
+        print("1.  Register Donor")
+        print("2.  Display All Donors")
+        print("3.  Search Donor (ID or Name)")
+        print("4.  Update Donor Details")
+        print("5.  Delete Donor")
+        print("6.  Display Donor-Wise Donation History")
+        print("~~~ Food Donations ~~~")
+        print("7.  Add Food Donation")
+        print("8.  Display Available Donations")
+        print("9.  Search Donations (ID or Food Type)")
+        print("10. Update Donation Quantity")
+        print("11. Donations Nearing Expiry")
+        print("~~~ NGO Requests & Distribution ~~~")
+        print("12. Register NGO Request")
+        print("13. Verify Food Availability")
+        print("14. Display All NGO Requests")
+        print("15. Allocate Food to NGO Request (FEFO)")
+        print("16. Direct Food Distribution")
+        print("~~~ Analytics & Storage ~~~")
+        print("17. Generate Full Report & Top 3 Donors")
+        print("18. Save All Records")
+        print("0.  Save & Exit")
+
+        choice = input("Choose an option: ").strip()
+        if choice == "0":
+            save_all_records()
+            print("Have a nice day!")
+            break
+        actions.get(choice, lambda: print("Invalid choice."))()
+
+if __name__ == "__main__":
+    menu()
