@@ -3,32 +3,9 @@ import json
 import time
 from datetime import datetime, date
 
-class FoodDistribution:
-    code = 0
-
-    def __init__(self, name: str, contact: int, location: str, donor_id: str = None):
-        self.donor_id = donor_id if donor_id else self.generate_id()
-        self.name = name
-        self.contact = contact
-        self.location = location
-        self.donations = []
-
-    def generate_id(self):
-        date_part = time.strftime("%Y%m%d")
-        FoodDistribution.code += 1
-        return f"ID{date_part}{FoodDistribution.code:03d}"
-
-    def add_donation(self, donation: dict):
-        self.donations.append(donation)
-
-    def to_dict(self):
-        return {
-            "donor_id": self.donor_id,
-            "name": self.name,
-            "contact": self.contact,
-            "location": self.location,
-        }
-
+# ==============================================================================
+# SHARED CORE & HELPERS (Used by Parts A, B, C, and D)
+# ==============================================================================
 donors = []
 donations = []
 requests = []
@@ -72,6 +49,35 @@ def show_donation(dn):
         f"ID:{dn['donation_id']} | Donor:{dn['donor_id']} | {dn['food_name']} | "
         f"Avail:{avail}/{dn['quantity']} | {dn['food_type']} | Exp:{dn['expiry_date']} | {status}"
     )
+
+# ==============================================================================
+# PART A: DONOR MANAGEMENT (Person 1)
+# ==============================================================================
+class FoodDistribution:
+    code = 0
+
+    def __init__(self, name: str, contact: int, location: str, donor_id: str = None):
+        self.donor_id = donor_id if donor_id else self.generate_id()
+        self.name = name
+        self.contact = contact
+        self.location = location
+        self.donations = []
+
+    def generate_id(self):
+        date_part = time.strftime("%Y%m%d")
+        FoodDistribution.code += 1
+        return f"ID{date_part}{FoodDistribution.code:03d}"
+
+    def add_donation(self, donation: dict):
+        self.donations.append(donation)
+
+    def to_dict(self):
+        return {
+            "donor_id": self.donor_id,
+            "name": self.name,
+            "contact": self.contact,
+            "location": self.location,
+        }
 
 def register_donor():
     name = input("Enter Name: ").strip()
@@ -155,6 +161,9 @@ def display_history():
             print(f"  [{dn['date_added']}] ", end="")
             show_donation(dn)
 
+# ==============================================================================
+# PART B: FOOD DONATION MANAGEMENT (Person 2)
+# ==============================================================================
 def add_donation():
     donor = find_donor_by_id(input("Enter Donor ID: "))
     if not donor:
@@ -240,6 +249,9 @@ def nearing_expiry(days=2):
     if not found:
         print(f"No donations expiring within {days} days.")
 
+# ==============================================================================
+# PART C: DISTRIBUTION AND ANALYTICS (Person 3)
+# ==============================================================================
 def verify_availability(food_type, required_qty):
     food_type = food_type.strip().lower()
     available_total = 0
@@ -470,6 +482,9 @@ def generate_report():
     for rank, (donor_id, name, qty) in enumerate(top_donors, start=1):
         print(f"  {rank}. {name} ({donor_id}) - {qty} units")
 
+# ==============================================================================
+# PART D: REPORTS AND DATA MANAGEMENT (Person 4)
+# ==============================================================================
 def save_donors():
     with open("donors.csv", "w", newline="", encoding="utf-8") as file:
         fieldnames = ["donor_id", "name", "contact", "location"]
@@ -538,6 +553,9 @@ def load_all_records():
     if donors or donations or distributions or requests:
         print("Previous records loaded successfully!")
 
+# ==============================================================================
+# CLI ENTRY POINT (Shared wiring for all parts)
+# ==============================================================================
 def menu():
     load_all_records()
 
