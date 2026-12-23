@@ -1,17 +1,6 @@
-# #File	Stores
-# donors.csv	Donor ID, name, contact, location
-# donations.json	Donation ID, donor ID, food name, quantity, type, expiry
-# distributions.json	Transaction ID, NGO, donation ID, quantity distributed
 
 import csv
 import json
-from datetime import datetime
-import os
-
-
-# =====================================
-# 1. SAVE DONOR RECORDS IN CSV
-# =====================================
 
 def save_donors(donors):
     with open("donors.csv", "w", newline="") as file:
@@ -23,32 +12,17 @@ def save_donors(donors):
 
     print("Donor records saved successfully!")
 
-
-# =====================================
-# 2. STORE DONATION DETAILS IN JSON
-# =====================================
-
 def save_donations(donations):
     with open("donations.json", "w") as file:
         json.dump(donations, file, indent=4)
 
     print("Donation records saved successfully!")
 
-
-# =====================================
-# 3. STORE DISTRIBUTION TRANSACTIONS
-# =====================================
-
 def save_distributions(distributions):
     with open("distributions.json", "w") as file:
         json.dump(distributions, file, indent=4)
 
     print("Distribution transactions saved successfully!")
-
-
-# =====================================
-# 4. LOAD PREVIOUS RECORDS
-# =====================================
 
 def load_donors():
     try:
@@ -59,7 +33,6 @@ def load_donors():
     except FileNotFoundError:
         return []
 
-
 def load_donations():
     try:
         with open("donations.json", "r") as file:
@@ -68,7 +41,6 @@ def load_donations():
     except (FileNotFoundError, json.JSONDecodeError):
         return []
 
-
 def load_distributions():
     try:
         with open("distributions.json", "r") as file:
@@ -76,11 +48,6 @@ def load_distributions():
 
     except (FileNotFoundError, json.JSONDecodeError):
         return []
-
-
-# =====================================
-# 5. GENERATE FOOD DONATION REPORT
-# =====================================
 
 def donation_report(donations):
 
@@ -97,15 +64,10 @@ def donation_report(donations):
     for donation in donations:
         print(
             "Donation ID:", donation.get("donation_id"),
-            "| Food:", donation.get("food_name"),
-            "| Quantity:", donation.get("quantity"),
-            "| Type:", donation.get("food_type")
+            "Food:", donation.get("food_name"),
+            "Quantity:", donation.get("quantity"),
+            "Type:", donation.get("food_type")
         )
-
-
-# =====================================
-# 6. GENERATE DISTRIBUTION REPORT
-# =====================================
 
 def distribution_report(distributions):
 
@@ -123,15 +85,12 @@ def distribution_report(distributions):
     for transaction in distributions:
         print(
             "Transaction ID:", transaction.get("transaction_id"),
-            "| NGO:", transaction.get("ngo_name"),
-            "| Donation ID:", transaction.get("donation_id"),
-            "| Quantity:", transaction.get("quantity")
+            "NGO:", transaction.get("ngo_name"),
+            "Donation ID:", transaction.get("donation_id"),
+            "Quantity:", transaction.get("quantity")
         )
 
 
-# =====================================
-# 7. COMPLETE FOODCONNECT REPORT
-# =====================================
 
 def generate_report(donors, donations, distributions):
 
@@ -151,37 +110,27 @@ def generate_report(donors, donations, distributions):
     else:
         percentage = 0
 
-    print("\n========== OVERALL ANALYTICS ==========")
+    print("\n========== OVERALL REPORT ==========")
     print("Registered donors:", len(donors))
     print("Total food donated:", total_donated)
     print("Total food distributed:", total_distributed)
     print("Successful distribution:", round(percentage, 2), "%")
 
-
-# =====================================
-# 8. SAVE ALL RECORDS
-# =====================================
-
 def save_all_records(donors, donations, distributions):
-
     save_donors(donors)
     save_donations(donations)
     save_distributions(distributions)
 
-
-# =====================================
-# 9. LOAD ALL RECORDS
-# =====================================
-
 def load_all_records():
-
     donors = load_donors()
     donations = load_donations()
     distributions = load_distributions()
-
     print("Previous records loaded successfully!")
-
     return donors, donations, distributions
+
+
+
+              
 
 
 
